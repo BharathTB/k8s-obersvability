@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: loadgen
+  labels:
+    app: loadgen
+spec:
+  restartPolicy: Never
+  containers:
+    - name: loadgen
+      image: busybox:1.36
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          while true; do
+            wget -q -O /dev/null http://task-api/tasks
+            wget -q -O /dev/null http://task-api/slow
+            sleep 0.5
+          done

@@ -1,0 +1,15 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: task-api
+  labels:
+    app: task-api
+    release: monitoring   # must match the Helm release name, or Prometheus ignores this
+spec:
+  selector:
+    matchLabels:
+      app: task-api       # finds the Service with this label
+  endpoints:
+    - port: http          # the named port on the Service
+      path: /metrics
+      interval: 15s
