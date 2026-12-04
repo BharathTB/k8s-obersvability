@@ -4,11 +4,11 @@ from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_
 
 REQUEST_COUNT = Counter(
     "http_requests_total", "Total HTTP requests",
-    ["method", "endpoint", "status"]
+    ["method", "path", "status"]
 )
 REQUEST_LATENCY = Histogram(
     "http_request_duration_seconds", "Request latency in seconds",
-    ["endpoint"]
+    ["path"]
 )
 
 def init_metrics(app):
