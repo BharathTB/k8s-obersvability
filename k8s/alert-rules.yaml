@@ -1,0 +1,60 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: task-api-slo
+  labels:
+    app: task-api
+    release: monitoring        # Prometheus only loads rules with this label
+spec:
+  groups:
+    # --- Recording rules: pre-compute the SLI so alerts stay readable ---
+    - name: task-api.sli
+      interval: 30s
+      rules:
+        - record: task_api:error_ratio:rate5m
+          expr: |
+            (sum(rate(http_requests_total{job="task-api", path!="/ping", status=~"5.."}[5m])) or vector(0))
+            /
+            sum(rate(http_requests_total{job="task-api", path!="/ping"}[5m]))
+        - record: task_api:error_ratio:rate1h
+          expr: |
+            (sum(rate(http_requests_total{job="task-api", path!="/ping", status=~"5.."}[1h])) or vector(0))
+            /
+            sum(rate(http_requests_total{job="task-api", path!="/ping"}[1h]))
+
+    # --- Alerts. SLO = 99% success, so error budget = 1% (0.01) ---
+    - name: task-api.alerts
+      rules:
+        # 1. Simple threshold: easy to understand, but noisy in real life
+        - alert: TaskApiHighErrorRate
+          expr: task_api:error_ratio:rate5m > 0.01
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "task-api error rate above 1%"
+            description: "Error rate is {{ $value | humanizePercentage }} over the last 5m (SLO allows 1%)."
+
+        # 2. Multi-window burn rate: SRE-style paging alert
+        #    14.4x burn = a 30-day error budget gone in ~2 days
+        - alert: TaskApiErrorBudgetBurn
+          expr: |
+            task_api:error_ratio:rate1h > (14.4 * 0.01)
+            and
+            task_api:error_ratio:rate5m > (14.4 * 0.01)
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "task-api is burning its error budget 14.4x too fast"
+            description: "1h error ratio is {{ $value | humanizePercentage }}. At this rate the monthly error budget is exhausted in about 2 days."
+
+        # 3. Availability: fewer pods than expected
+        - alert: TaskApiPodDown
+          expr: (sum(up{job="task-api"}) or vector(0)) < 2
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "task-api has fewer than 2 healthy pods"
+            description: "Only {{ $value }} task-api pod(s) are being scraped successfully."
